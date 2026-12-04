@@ -490,7 +490,7 @@ function vOrder(){
     <div class="toolbar"><input type="search" id="q" placeholder="Search products (try oat, cups, caramel)…" value="${esc(FILTER)}">
      ${lo?`<button class="btn alt" id="rep">↻ Repeat last order (${nice(lo.date)})</button>`:""}
      <button class="btn out" id="clr">Clear</button></div>
-    <div class="chips" id="chips">${["All",...CATS].map(c=>`<button class="${CATSEL===c?"on":""}" data-c="${c}">${c}</button>`).join("")}</div>
+    <div class="chips" id="chips">${["All",...vcats()].map(c=>`<button class="${CATSEL===c?"on":""}" data-c="${c}">${c}</button>`).join("")}</div>
     <div id="alerts"></div><div id="cat"></div></div></div>
    <div class="side"><div class="card" id="sum"></div></div></div>`;
   $("#stsel").onchange=e=>{ST=e.target.value;sset(SV+"store",ST);shell();vOrder();toast("Now ordering for "+ST)};
@@ -509,17 +509,19 @@ function rowHTML(p,s){
    ${ss.why?`<div class="hint" style="color:${ss.k==="out"?"var(--bad)":"var(--warn)"}">${ss.why}</div>`:""}</div></div>
    ${SAUCE.has(p.id)?`<div class="step"><select class="qsel" aria-label="quantity for ${p.name}">${Array.from({length:31},(_,i)=>`<option value="${i}" ${i===q?"selected":""}>${i===0?"Qty…":i+" × "+p.unit.split(" · ")[0]+(i>1?"s":"")}</option>`).join("")}</select></div>`:`<div class="step"><button data-d="-1" aria-label="less">−</button><input type="text" inputmode="numeric" value="${q}" aria-label="qty"><button data-d="1" aria-label="more">+</button></div>`}</div>`;
 }
+function vcats(){return store().n==="DJ"?CATS:CATS.filter(c=>c!=="For DJ Only (Weekdays Only)")}
 function list(){
   const s=store(),f=FILTER.trim().toLowerCase();
+  if(!vcats().includes(CATSEL))CATSEL="All";
   let out="";
   const AR=AREAS[s.n];
   if(AR){const asg=new Set(Object.values(AR).flat());
     [...Object.entries(AR),["Other items",null]].forEach(([an,ids])=>{let part="";
-      CATS.forEach(c=>{if(CATSEL!=="All"&&CATSEL!==c)return;const items=P.filter(p=>p.cat===c&&(ids?ids.includes(p.id):!asg.has(p.id))&&(!f||(p.name+" "+p.cat).toLowerCase().includes(f)));if(!items.length)return;
+      vcats().forEach(c=>{if(CATSEL!=="All"&&CATSEL!==c)return;const items=P.filter(p=>p.cat===c&&(ids?ids.includes(p.id):!asg.has(p.id))&&(!f||(p.name+" "+p.cat).toLowerCase().includes(f)));if(!items.length)return;
         part+=`<div class="cat"><h4>${c}</h4>${items.map(p=>rowHTML(p,s)).join("")}</div>`});
       if(part)out+=`<h3 class="area" style="margin:22px 0 6px;padding:8px 14px;background:#292929;color:#FFCD01;border-radius:12px;font-size:15px;letter-spacing:.12em;text-transform:uppercase">${an}</h3>`+part});
   }else{
-  CATS.forEach(c=>{if(CATSEL!=="All"&&CATSEL!==c)return;const items=P.filter(p=>p.cat===c&&(!f||(p.name+" "+p.cat).toLowerCase().includes(f)));if(!items.length)return;
+  vcats().forEach(c=>{if(CATSEL!=="All"&&CATSEL!==c)return;const items=P.filter(p=>p.cat===c&&(!f||(p.name+" "+p.cat).toLowerCase().includes(f)));if(!items.length)return;
       let sauce="";
       out+=`<div class="cat"><h4>${c}</h4>${sauce}${items.map(p=>rowHTML(p,s)).join("")}</div>`});
   }
@@ -541,10 +543,12 @@ function summary(){
    <div class="sumbox">${lines.length?lines.map(id=>`<div class="sumline"><span>${CART[id]} × ${PB[id].name}</span></div>`).join(""):`<p class="note">Nothing yet. Add items or tap "Repeat last order".</p>`}</div>
    ${warn?`<div class="alert bad" style="font-size:12.5px"><b>${warn} item${warn>1?"s":""} out at the warehouse.</b> They'll ship as soon as they're back in.</div>`:""}
    ${schedHTML(store().n)}
+   ${store().n==="DJ"?`<label class="note"><b>Other items needed (DJ write-in)</b></label><textarea id="djx" placeholder="Seasonal cocktail items or anything not listed, with quantities">${esc(sget(SV+"djx",""))}</textarea>`:""}
    <label class="note"><b>Notes for the warehouse</b></label><textarea id="nt" placeholder="Anything special? Substitutions OK, dock closed Friday…">${esc(sget(SV+"nt",""))}</textarea>
    <button class="btn alt" id="sub" style="width:100%;margin-top:12px;padding:14px;font-size:15px" ${T.n?"":"disabled"}>Submit order to warehouse</button>
    <p class="note" style="text-align:center;margin:8px 0 0">Sends to ${esc(DB.endpoint?"your auto-send endpoint":DB.email)} when you submit</p>`;
   $("#nt").oninput=e=>sset(SV+"nt",e.target.value);
+  if($("#djx"))$("#djx").oninput=e=>sset(SV+"djx",e.target.value);
   $("#sub").onclick=submit;
 }
 const SCHED={Charlie:[[0,3,5],[1,4,6]],Jeff:[[1,4],[2,5]],Grant:[[1,4],[2,5]],Bakery:[[0,3],[1,4]],Ivy:[[0,3,5],[1,4,6]],DJ:[[0,3,5],[1,4,6]],Lena:[[1,4],[2,5]],Scottie:[[1,4],[2,5]]};
@@ -575,8 +579,8 @@ function submit(){
 function doSubmit(){
   const s=store(),lines=Object.keys(CART).filter(k=>CART[k]>0).map(pid=>({pid,q:CART[pid]}));if(!lines.length)return;
   const d=iso(today());DB.seq++;const mine=DB.orders.filter(o=>o.store===s.n&&o.date===d).length+1;
-  const o={no:ordNo(s,d,mine),store:s.n,mgr:s.mgr,date:d,deliver:nextDelivery(),status:"Submitted",notes:$("#nt").value,lines,log:[["Submitted",d]],ded:0,emailed:new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
-  DB.orders.unshift(o);save();LASTSUB=o.no;sendOrder(o);CART={};sset(SV+"cart",{});sset(SV+"nt","");VIEW="confirm";render();window.scrollTo(0,0);
+  const o={no:ordNo(s,d,mine),store:s.n,mgr:s.mgr,date:d,deliver:nextDelivery(),status:"Submitted",notes:($("#djx")&&$("#djx").value.trim()?"DJ write-in items: "+$("#djx").value.trim()+($("#nt").value.trim()?"\n":""):"")+$("#nt").value,lines,log:[["Submitted",d]],ded:0,emailed:new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})};
+  DB.orders.unshift(o);save();LASTSUB=o.no;sendOrder(o);CART={};sset(SV+"cart",{});sset(SV+"nt","");sset(SV+"djx","");VIEW="confirm";render();window.scrollTo(0,0);
 }
 // REAL AUTO-SEND: a static file cannot send email by itself. Put an EmailJS, Formspree or Zapier webhook URL in Settings
 // and every order is POSTed there as JSON (store, manager, date, items, notes). With no endpoint it opens a pre-filled mailto instead.
