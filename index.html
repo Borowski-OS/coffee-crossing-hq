@@ -772,10 +772,10 @@ function vAudit(){
 function vStaffing(){
   hero(`Staffing <span class="oval">projection</span>`,"Turn a Square transactions export into your hourly staffing workbook.",false);
   $("#view").innerHTML=`<div class="card" style="max-width:760px;margin:0 auto"><h3>Staffing calculator</h3>
-  <label class="note"><b>1. Square transactions CSV</b> (one location per file)</label><input type="file" id="sf_file" accept=".csv,text/csv" style="display:block;width:100%;margin:4px 0 12px">
+  <label class="note"><b>1. Square transactions CSV</b> (one location; select several files at once if the export was split)</label><input type="file" id="sf_file" accept=".csv,text/csv" multiple style="display:block;width:100%;margin:4px 0 12px">
   <label class="note"><b>2. Workbook name</b></label><input type="text" id="sf_name" placeholder="DJ Nov 2026" style="width:100%;margin:4px 0 12px">
   <label class="note"><b>3. Sales per employee per hour ($)</b></label><input type="number" id="sf_target" min="0.01" step="0.01" value="80" style="width:100%;margin:4px 0 12px;border:2px solid var(--ln);border-radius:14px;padding:9px 14px">
-  <p class="note" id="sf_status" role="status" style="white-space:pre-wrap">Choose a CSV to begin.</p>
+  <p class="note" id="sf_status" role="status" style="white-space:pre-wrap">Choose one or more CSVs to begin.</p>
   <button class="btn alt" id="sf_go" disabled>Download staffing workbook (.xlsx)</button>
   <p class="note" style="margin-top:14px">Gross sales · 6 AM–9 PM hourly buckets · Monday–Sunday averages · dates with no transactions excluded. Completed payments and refunds are included as signed gross sales. Files are processed in your browser; nothing is uploaded.</p></div><div id="sf_prev"></div>`;
   const st=m=>$("#sf_status").textContent=m;
@@ -788,14 +788,17 @@ function vStaffing(){
     $("#sf_pub").onclick=()=>{const n=$("#sf_store").value,ds=[...STF.map.keys()].sort(),A=sget(SV+"audits",{});
       A[n]={store:n,location:STF.location,savedAt:new Date().toISOString(),first:ds[0],last:ds.at(-1),days:ds.length,target:t,count:STF.count,grid:staffGrid(STF,t)};sset(SV+"audits",A);toast("Saved as the latest audit for "+n)}};
   $("#sf_file").onchange=async()=>{STF=null;$("#sf_go").disabled=true;preview();
-    try{const f=$("#sf_file").files[0];if(!f)return;STF=STAFF.analyze(await f.text());
+    try{const fs=[...$("#sf_file").files];if(!fs.length)return;STF=null;let dup=0;
+      for(const f of fs){let a;try{a=STAFF.analyze(await f.text())}catch(e){throw Error(f.name+": "+e.message)}
+        if(!STF)STF=a;else{if(a.location!==STF.location)throw Error(f.name+": location "+a.location+" does not match "+STF.location+". Upload one location at a time.");
+          a.map.forEach((v,d)=>{const m=STF.map.get(d);if(m){dup++;v.forEach((x,i)=>m[i]+=x)}else STF.map.set(d,v)});STF.count+=a.count;STF.out+=a.out;STF.refund+=a.refund}}
       const dates=[...STF.map.keys()].sort(),first=dates[0],last=dates.at(-1);
       $("#sf_name").value=STF.location+" "+new Date(first+"T12:00:00Z").toLocaleDateString("en-US",{month:"short",year:"numeric",timeZone:"UTC"});
-      st(`${STF.location} · ${STF.count.toLocaleString()} records (${STF.refund} refunds)\n${first} to ${last} · ${dates.length} active days\n${STF.out} records outside staffing hours (excluded)`);
+      st(`${STF.location} · ${STF.count.toLocaleString()} records (${STF.refund} refunds)\n${first} to ${last} · ${dates.length} active days\n${STF.out} records outside staffing hours (excluded)${fs.length>1?`\n${fs.length} files combined`+(dup?` · ${dup} date${dup===1?"":"s"} appear in more than one file, so check the files do not overlap`:""):""}`);
       $("#sf_go").disabled=false;preview()}catch(e){STF=null;st(e.message)}};
   $("#sf_target").oninput=preview;
   $("#sf_go").onclick=()=>{try{const t=Number($("#sf_target").value);if(!Number.isFinite(t)||t<=0)throw Error("Enter a positive staffing target.");
-    const n=$("#sf_name").value.trim()||"Staffing",blob=STAFF.generate(STF,t,$("#sf_file").files[0].name,n),a=document.createElement("a");
+    const n=$("#sf_name").value.trim()||"Staffing",blob=STAFF.generate(STF,t,[...$("#sf_file").files].map(f=>f.name).join(", "),n),a=document.createElement("a");
     a.href=URL.createObjectURL(blob);a.download=n.replace(/[\\/:*?"<>|]/g,"-")+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch(e){st(e.message)}};
 }
 // ---------- insights ----------
