@@ -377,9 +377,9 @@ function seed(){
   P.forEach(p=>{const ls=[];hist.forEach(x=>x.lines.forEach(l=>{if(l.pid===p.id)ls.push({x,l})}));const S=ls.reduce((a,r)=>a+r.l.q,0);if(!S)return;const tgt=p.use*28,k=tgt/S;
     ls.forEach(r=>r.l.q=Math.max(1,Math.round(r.l.q*k)));let S2=ls.reduce((a,r)=>a+r.l.q,0);
     for(let i=ls.length-1;i>=0&&S2>tgt*1.15;i--){const r=ls[i];if(r.x.lines.length>4){S2-=r.l.q;r.x.lines=r.x.lines.filter(y=>y!==r.l)}}});
-  return {orders:o,wh:Object.fromEntries(P.map(p=>[p.id,p.wh])),eta:Object.fromEntries(P.filter(p=>p.eta).map(p=>[p.id,addd(p.eta)])),alerts:[],seq:100,email:WAREHOUSE_EMAIL,alertTo:WAREHOUSE_EMAIL,vendor:{}};
+  return {clean:1,orders:[],wh:Object.fromEntries(P.map(p=>[p.id,0])),eta:{},alerts:[],seq:100,email:WAREHOUSE_EMAIL,alertTo:WAREHOUSE_EMAIL,vendor:{}};
 }
-if(!DB||!DB.orders){DB=seed();save()}
+if(!DB||!DB.orders||!DB.clean){DB=seed();save()} // one-time wipe of the sample orders and stock
 if(/\.(demo|example)$/.test(DB.email||"")){DB.email=WAREHOUSE_EMAIL;DB.alerts=[]}
 if(DB.endpoint===undefined){DB.endpoint=ORDER_ENDPOINT;DB.auto=false}
 if(!DB.alertTo)DB.alertTo=DB.email;
